@@ -6,6 +6,7 @@ import ssl
 import threading
 import time
 import uuid
+import xml.etree.ElementTree as ET
 from dataclasses import fields
 from datetime import datetime
 from functools import lru_cache
@@ -1061,14 +1062,12 @@ def __build_app__(config: ServerConfiguration, tlsrepo: TLSRepository) -> Flask:
             routes += f"<li>{p.rule}</li>"
         routes += "</ul>"
         return Response(f"{routes}")
-    @app.route("/events/debug")
+
     # -----------------------------
     # Demand Response (DR) Endpoints
     # -----------------------------
     @app.route("/derms/events", methods=["POST"])
     def derms_create_event():
-	 import xml.etree.ElementTree as ET
-
         data = request.get_data(as_text=True)
         if not data:
             return Response("Bad Request", status=400)
@@ -1144,9 +1143,36 @@ def __build_app__(config: ServerConfiguration, tlsrepo: TLSRepository) -> Flask:
             status=200,
             mimetype="application/json"
         )
+    @app.route("/test/dr-event", methods=["GET"])
+    def create_test_event():
+        now = int(time.time())
+        mrid = str(uuid.uuid4())
+
+        event = {
+            "mRID": mrid,
+            "description": "Test DR event",
+            "interval": {
+                "start": now + 10,
+                "duration": 110,
+                "end": now + 120
+            },
+            "DERControlBase": {
+                "opModMaxLimW": 500,
+                "opModConnect": True
+            },
+            "receivedAt": now
+        }
+
+        dr_events[mrid] = event
+        _log.info(f"Test DR event created: {mrid}")
+
+        return Response(
+            json.dumps({"mRID": mrid, "status": "created", "event": event}, indent=2),
+            status=200,
+            mimetype="application/json"
+        )
     @app.route("/events", methods=["GET"])
     def get_dr_events():
-        import time
         now = int(time.time())
         active = []
         for evt in dr_events.values():
@@ -1161,7 +1187,6 @@ def __build_app__(config: ServerConfiguration, tlsrepo: TLSRepository) -> Flask:
 
     @app.route("/events/<event_id>/status", methods=["POST"])
     def post_event_status(event_id):
-        import time
         if event_id not in dr_events:
             return Response("Event not found", status=404)
         data = request.get_json()
@@ -1190,13 +1215,13 @@ def __build_app__(config: ServerConfiguration, tlsrepo: TLSRepository) -> Flask:
             status=200,
             mimetype="application/json"
         )
-
+    @app.route("/events/debug")
     def debug_events():
         return Response(
             json.dumps(dr_events, indent=2),
             mimetype="application/json"
         )
-        @app.route("/admin/performance")
+    @app.route("/admin/performance")
     def admin_performance():
         """Performance monitoring dashboard endpoint."""
         try:
